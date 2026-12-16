@@ -1,4 +1,6 @@
-aiogram>=3.0.0
+# aiogram 3.33+ падает на Python 3.11 (нехэшируемый FailFast в Annotated) — на нём берём 3.32
+aiogram>=3.0.0; python_version >= "3.12"
+aiogram<3.33; python_version < "3.12"
 openai>=1.0.0
 pydantic-settings>=2.0.0
 ddgs>=8.1.1
