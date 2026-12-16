@@ -13,7 +13,57 @@ Telegram-бот на aiogram 3 + OpenAI-совместимый API с конте
 - Лимит ответа: `max_tokens` через API + жёсткая обрезка до `ANSWER_MAX_CHAR` символов
 - Модель сама решает, когда вызвать инструмент; после тул-кола делает ещё один проход и формирует ответ. Результаты инструментов в ответ пользователю не попадают.
 
-## Установка
+## Быстрый старт
+
+Одна команда — и всё: клонирует репозиторий в текущую папку, создаёт venv, ставит зависимости, готовит `.env` и запускает бота. Нужны только `git` и Python 3.11+:
+
+```bash
+[ -d shio-ai/.git ] || git clone https://github.com/vozwey/shio-ai.git
+cd shio-ai
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+[ -f .env ] || cp .env.example .env
+./start.sh
+```
+
+Что произойдёт:
+
+1. В текущей директории появится папка `shio-ai/` — клон репозитория (если она уже есть, клонирование пропускается)
+2. Создастся виртуальное окружение `.venv` и встанут все зависимости из `requirements.txt`
+3. Из `.env.example` создастся `.env` (если его ещё нет — существующий не трогается)
+4. Бот запустится через `start.sh` и будет работать в этом терминале (`Ctrl+C` — остановить)
+
+> Перед первым запуском впиши токены в `.env` (`TELEGRAM_BOT_TOKEN` и `OPENAI_API_KEY`), иначе бот упадёт на старте.
+
+Повторный запуск, когда всё уже настроено:
+
+```bash
+cd shio-ai && ./start.sh
+```
+
+Обновление до последней версии с GitHub (`git pull` + переустановка зависимостей):
+
+```bash
+cd shio-ai && ./update.sh
+```
+
+> Если `python3 -m venv` ругается — на Debian/Ubuntu поставь `sudo apt install python3-venv`.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/vozwey/shio-ai.git
+cd shio-ai
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+.\.venv\Scripts\python.exe main.py
+```
+
+## Установка вручную
+
+Если хочется по шагам (или репозиторий уже склонирован):
 
 ```bash
 python3 -m venv .venv
