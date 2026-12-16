@@ -73,6 +73,26 @@ cp .env.example .env
 .venv/bin/python main.py
 ```
 
+## Установка на сервер
+
+Скрипт `install.sh` делает всё сам: клонирует бота в `~/shio-ai`, ставит зависимости, настраивает systemd-сервис `shio` (автозапуск после перезагрузки + перезапуск при падении) и запускает бота. Запускать от root — `sudo` не нужен; git и Python 3.11+ уже должны быть установлены:
+
+```bash
+git clone https://github.com/vozwey/shio-ai.git
+cd shio-ai
+./install.sh
+```
+
+Если токены в `~/shio-ai/.env` ещё пустые — впиши их и сделай `systemctl start shio`.
+
+Обновление до новой версии:
+
+```bash
+cd ~/shio-ai && ./update.sh && systemctl restart shio
+```
+
+Логи: `journalctl -u shio -f`.
+
 ## Настройки (.env)
 
 | Параметр | По умолчанию | Описание |
