@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -19,31 +19,7 @@ jobs:
         with:
           targets: x86_64-unknown-linux-musl
       - name: cargo test
-        run: |
-          set -o pipefail
-          if [ -f Cargo.lock ]; then cargo test 2>&1 | tee test.log; else cargo test 2>&1 | tee test.log; fi
-      - name: Сохранить Cargo.lock (первый запуск)
-        if: always() && hashFiles('Cargo.lock') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: cargo-lock
-          path: Cargo.lock
-      # ВРЕМЕННО (убрать после зелёного CI): песочница агента не может качать
-      # логи/артефакты с blob-storage, поэтому кидаем лог и локфайл коммитом в ветку.
-      - name: "CI pushback: lock+log в ветку"
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          TIP=$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | awk '{print $1}')
-          if [ "$TIP" != "$GITHUB_SHA" ]; then echo "Ветка уже впереди — pushback пропущен"; exit 0; fi
-          mkdir -p .ci
-          cp -f test.log .ci/test.log 2>/dev/null || true
-          cp -f Cargo.lock .ci/Cargo.lock 2>/dev/null || true
-          git add -f .ci
-          if git diff --cached --quiet; then echo "Нового нет"; exit 0; fi
-          git commit -q -m "ci: Cargo.lock + test.log [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+        run: cargo test --locked
 
   build:
     needs: test
@@ -56,14 +32,12 @@ jobs:
         with:
           targets: x86_64-unknown-linux-musl
       - name: cargo build --release (musl, статически)
-        run: |
-          set -o pipefail
-          if [ -f Cargo.lock ]; then cargo build --release 2>&1 | tee build.log; else cargo build --release 2>&1 | tee build.log; fi
+        run: cargo build --release --locked
       - name: Проверка, что бинарь полностью статичный
         run: |
           BIN=target/x86_64-unknown-linux-musl/release/shio-ai
-          { file "$BIN"; ldd "$BIN" || true; ls -lh "$BIN"; } | tee static.txt
           file "$BIN"
+          ls -lh "$BIN"
           if ldd "$BIN" 2>&1 | grep -Eq 'not a dynamic executable|statically linked'; then
             echo "OK: статика, динамического линкера нет"
           else
@@ -95,20 +69,3 @@ jobs:
           path: |
             shio-ai
             shio-ai.sha256
-      # ВРЕМЕННО (убрать после зелёного CI): см. комментарий в job test.
-      - name: "CI pushback: build.log в ветку"
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch -q origin "${GITHUB_REF_NAME}"
-          git checkout -q -B ciwork "origin/${GITHUB_REF_NAME}"
-          mkdir -p .ci
-          cp -f build.log .ci/build.log 2>/dev/null || true
-          cp -f smoke.log .ci/smoke.log 2>/dev/null || true
-          cp -f static.txt .ci/static.txt 2>/dev/null || true
-          rm -f shio-ai smoke.db
-          git add -f .ci
-          if git diff --cached --quiet; then echo "Нового нет"; exit 0; fi
-          git commit -q -m "ci: build.log [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
