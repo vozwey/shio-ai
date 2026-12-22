@@ -12,8 +12,8 @@ use base64::Engine;
 use rig_core::completion::CompletionRequest;
 use rig_core::driver::Model;
 use rig_core::message::{
-    AssistantContent, AssistantMessage, Image, ImageDetail, ImageMediaType, Message, ToolChoice,
-    UserContent,
+    AssistantContent, AssistantMessage, Image, ImageDetail, ImageMediaType, Message, Reasoning,
+    ToolChoice, UserContent,
 };
 use rig_core::providers::openai::wire::{Chat, DEEPSEEK as DEEPSEEK_DIALECT, OPENAI as OPENAI_DIALECT};
 use rig_core::providers::openai::OpenAIConfig;
@@ -260,11 +260,19 @@ impl Llm {
                 let answer = texts.join("");
                 tracing::info!("<<< LLM answer: {}", elide(&answer, 25, 25));
 
+                // Reasoning пересобираем свежим (без native-item): клон блока с
+                // провайдерским айтемом Rig при сериализации в следующем ходе
+                // сливает текст reasoning в content ("думаюЗапомнил" в тесте).
                 let compact_assistant: Vec<AssistantContent> = response
                     .choice
                     .iter()
-                    .filter(|part| matches!(part, AssistantContent::Text(_) | AssistantContent::Reasoning(_)))
-                    .cloned()
+                    .filter_map(|part| match part {
+                        AssistantContent::Text(_) => Some(part.clone()),
+                        AssistantContent::Reasoning(r) if !r.text.is_empty() => {
+                            Some(AssistantContent::Reasoning(Reasoning::new(r.text.clone())))
+                        }
+                        _ => None,
+                    })
                     .collect();
                 dialogs.add_turn(
                     chat_id,

@@ -280,6 +280,7 @@ pub fn test_config(base_url: &str) -> Arc<Config> {
     for (k, v) in [
         ("TELEGRAM_BOT_TOKEN", "123456:TEST-token"),
         ("OPENAI_API_KEY", "test-key"),
+        ("OPENAI_MODEL", "deepseek-v4-flash"),
         ("OPENAI_TEMPERATURE", "1.0"),
         ("OPENAI_MAX_TOKENS", "1500"),
         ("OPENAI_USER_AGENT", TEST_UA),
