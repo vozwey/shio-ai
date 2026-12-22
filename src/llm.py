@@ -8,6 +8,7 @@ from src.config import (
     OPENAI_MODEL,
     OPENAI_REASONING_EFFORT,
     OPENAI_TEMPERATURE,
+    TOOL_MAX_ITERATIONS,
     TOOL_RESULT_MAX_CHAR,
 )
 
@@ -112,7 +113,7 @@ async def ask_llm(
     messages = build_messages(user_id, text, user_info, image_urls)
     answer = ""
 
-    while True:
+    for _ in range(TOOL_MAX_ITERATIONS + 1):
         create_kwargs = {
             "model": OPENAI_MODEL,
             "messages": messages,
@@ -124,6 +125,13 @@ async def ask_llm(
         if OPENAI_REASONING_EFFORT is not None:
             create_kwargs["reasoning_effort"] = OPENAI_REASONING_EFFORT
         response = await client.chat.completions.create(**create_kwargs)
+
+        # Шлюз может вернуть 200 со строкой в теле (например, на неверном
+        # base_url без /v1) — SDK в нестрогом режиме вернёт её как есть.
+        if isinstance(response, str) or not getattr(response, "choices", None):
+            logger.error("LLM вернул неожиданный ответ: %r", str(response)[:500])
+            raise RuntimeError(f"LLM вернул неожиданный ответ: {str(response)[:200]}")
+
         choice = response.choices[0]
         message = choice.message
 
@@ -156,11 +164,15 @@ async def ask_llm(
                 )
             continue
 
-        answer = message.content
+        answer = message.content or ""
 
-        if not answer:
-            continue
-        break
+        if answer:
+            break
+
+    if not answer:
+        raise RuntimeError(
+            f"LLM не сформировал ответ за {TOOL_MAX_ITERATIONS} итераций"
+        )
 
     logger.info("<<< LLM answer: %s", _log_value(answer))
 

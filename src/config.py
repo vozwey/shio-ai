@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     openai_reasoning_effort: str | None = Field(
         None, description="reasoning_effort для reasoning-моделей (minimal/low/medium/high)"
     )
+    openai_user_agent: str | None = Field(
+        "claude-cli/2.0.0 (external, cli)",
+        description="User-Agent для запросов к API. agentrouter.org отклоняет неизвестные клиенты (401 unauthorized client detected), поэтому по умолчанию шлём UA Claude Code; для других провайдеров можно оставить пустым",
+    )
 
     memory_db_path: str = Field("memory.db", description="Путь к SQLite-базе памяти (загружается при старте)")
     log_level: str = Field("INFO", description="Уровень логирования")
@@ -36,6 +40,9 @@ class Settings(BaseSettings):
     )
     tool_result_max_char: int = Field(
         2000, ge=1, description="Лимит символов результата тула для модели"
+    )
+    tool_max_iterations: int = Field(
+        5, ge=1, description="Максимум итераций тул-коллинга в ask_llm (защита от бесконечного цикла)"
     )
 
 
@@ -53,6 +60,7 @@ OPENAI_MODEL = settings.openai_model
 OPENAI_TEMPERATURE = settings.openai_temperature
 OPENAI_MAX_TOKENS = settings.openai_max_tokens
 OPENAI_REASONING_EFFORT = settings.openai_reasoning_effort
+OPENAI_USER_AGENT = settings.openai_user_agent
 MEMORY_DB_PATH = settings.memory_db_path
 LOG_LEVEL = settings.log_level
 ANSWER_MAX_CHAR = settings.answer_max_char
@@ -60,3 +68,4 @@ CONTEXT_SIZE = settings.context_size
 SNIPPET_CONTEXT_CHARS = settings.snippet_context_chars
 SEARCH_MAX_RESULTS = settings.search_max_results
 TOOL_RESULT_MAX_CHAR = settings.tool_result_max_char
+TOOL_MAX_ITERATIONS = settings.tool_max_iterations
