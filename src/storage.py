@@ -1,49 +1,66 @@
 import json
 import sqlite3
+from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+
+from pydantic_ai.messages import ModelMessage, TextPart, UserPromptPart
 
 
 @dataclass
-class Message:
-    role: str
-    content: str
-    created_at: datetime
+class ChatState:
+    """Настройки и история одного разговора.
+
+    История хранится ходами (вопрос и финальный ответ), персона — отдельно от
+    неё, поэтому обрезка старых ходов не сбрасывает выбранный скилл.
+    """
+
+    turns: deque[list[ModelMessage]]
+    persona: str = "default"
+    zv: bool = True
+
+    def add_turn(self, messages: list[ModelMessage]) -> None:
+        self.turns.append(messages)
+
+    def history(self) -> list[ModelMessage]:
+        return [message for turn in self.turns for message in turn]
+
+    def texts(self) -> Iterator[tuple[str, str]]:
+        """Пары (роль, текст) по всей истории — для поиска."""
+        for message in self.history():
+            for part in message.parts:
+                if isinstance(part, UserPromptPart) and isinstance(part.content, str):
+                    yield "user", part.content
+                elif isinstance(part, TextPart):
+                    yield "assistant", part.content
+
+    def clear(self) -> None:
+        self.turns.clear()
+        self.persona = "default"
 
 
-class DialogMemory:
-    def __init__(self, context_size: int = 20):
-        self.context_size = context_size
-        self._store: list[Message] = []
+class DialogStore:
+    """Состояния разговоров в RAM.
 
-    def add(self, user_id: int, role: str, content: str) -> None:
-        self._store.append(
-            Message(role=role, content=content, created_at=datetime.now(timezone.utc))
-        )
-        self._trim()
+    scope="chat" — у каждого чата своя история, общая для всех участников;
+    scope="global" — одна история на все чаты.
 
-    def _trim(self) -> None:
-        while len(self._store) > self.context_size:
-            for i, m in enumerate(self._store):
-                if m.role == "system":
-                    del self._store[i]
-                    break
-            else:
-                del self._store[0]
+    Гостевые вызовы держатся отдельно: chat_id гостевого сообщения может совпасть
+    с id другого чата бота, и тогда чужая переписка попала бы в ответ.
+    """
 
-    def add_system_prompt(self, prompt: str) -> None:
-        self._store.append(
-            Message(role="system", content=prompt, created_at=datetime.now(timezone.utc))
-        )
+    def __init__(self, context_size: int = 20, scope: str = "chat"):
+        # context_size задан в сообщениях, один ход — это два сообщения
+        self.max_turns = max(1, context_size // 2)
+        self.scope = scope
+        self._chats: dict[tuple[bool, int], ChatState] = {}
 
-    def get_context(self, user_id: int) -> list[Message]:
-        return list(self._store)
-
-    def all_messages(self) -> list[Message]:
-        return list(self._store)
-
-    def clear(self, id: int) -> None:
-        self._store.clear()
+    def chat(self, chat_id: int, guest: bool = False) -> ChatState:
+        key = (False, 0) if self.scope == "global" else (guest, chat_id)
+        state = self._chats.get(key)
+        if state is None:
+            state = self._chats[key] = ChatState(turns=deque(maxlen=self.max_turns))
+        return state
 
 
 @dataclass
@@ -111,21 +128,18 @@ class Memory:
         tags = tags or []
         conn = sqlite3.connect(self.db_path)
         try:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO memory (name, value, tags, user_id) VALUES (?, ?, ?, ?)",
                 (name, value, json.dumps(tags, ensure_ascii=False), user_id),
             )
             conn.commit()
+            # id берём у SQLite: вычисленный «последний + 1» расходится с
+            # AUTOINCREMENT после удаления последней записи
+            row_id = cur.lastrowid
         finally:
             conn.close()
         self._pairs.append(
-            MemoryPair(
-                id=self._pairs[-1].id + 1 if self._pairs else 1,
-                name=name,
-                value=value,
-                tags=tags,
-                user_id=user_id,
-            )
+            MemoryPair(id=row_id, name=name, value=value, tags=tags, user_id=user_id)
         )
 
     def get_all(self, limit: int = 100) -> list[tuple[str, str]]:

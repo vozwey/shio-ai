@@ -1,15 +1,19 @@
-import base64
 import hashlib
 import logging
+import re
 
 from aiogram import F
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand, InlineQueryResultArticle, InputTextMessageContent, Message
+from pydantic_ai import BinaryContent
 
-from src.core import bot, dp, dialog_memory
-from src.llm import UserInfo, ask_llm, get_preset, get_presets
+from src.config import ANSWER_MAX_CHAR
+from src.core import bot, dialogs, dp
+from src.llm import UserInfo, ask_llm, get_presets
 
 logger = logging.getLogger(__name__)
+
+COMMANDS = {"clear", "skill", "ls", "zv"}
 
 
 @dp.message(CommandStart())
@@ -23,36 +27,26 @@ async def cmd_start(message: Message):
     )
 
 
-async def _collect_image_urls(message: Message) -> list[str]:
-    urls: list[str] = []
-
-    async def _dl(file_id: str, mime: str) -> str:
-        file = await bot.get_file(file_id)
-        content = await bot.download_file(file.file_path)
-        b64 = base64.b64encode(content.read()).decode()
-        return f"data:{mime};base64,{b64}"
-
+def _image_file(message: Message) -> tuple[str, str] | None:
+    """(file_id, mime) картинки в сообщении, если она есть."""
     if message.photo:
-        urls.append(await _dl(message.photo[-1].file_id, "image/jpeg"))
-    elif (
-        message.document
-        and message.document.mime_type
-        and message.document.mime_type.startswith("image/")
-    ):
-        urls.append(await _dl(message.document.file_id, message.document.mime_type))
+        return message.photo[-1].file_id, "image/jpeg"
+    document = message.document
+    if document and document.mime_type and document.mime_type.startswith("image/"):
+        return document.file_id, document.mime_type
+    return None
 
-    rt = message.reply_to_message
-    if rt:
-        if rt.photo:
-            urls.append(await _dl(rt.photo[-1].file_id, "image/jpeg"))
-        elif (
-            rt.document
-            and rt.document.mime_type
-            and rt.document.mime_type.startswith("image/")
-        ):
-            urls.append(await _dl(rt.document.file_id, rt.document.mime_type))
 
-    return urls
+async def _collect_images(message: Message) -> list[BinaryContent]:
+    images: list[BinaryContent] = []
+    for source in (message, message.reply_to_message):
+        found = source and _image_file(source)
+        if found:
+            file_id, mime = found
+            file = await bot.get_file(file_id)
+            content = await bot.download_file(file.file_path)
+            images.append(BinaryContent(data=content.read(), media_type=mime))
+    return images
 
 
 def _collect_text(message: Message, bot_username: str) -> str:
@@ -67,7 +61,9 @@ def _collect_text(message: Message, bot_username: str) -> str:
         parts.append(f'[Цитата: "{message.quote.text}"]')
 
     current = message.text or message.caption or ""
-    clean_query = current.lower().replace(f"@{bot_username.lower()}", "").strip()
+    # убираем только упоминание бота; регистр остального не трогаем, иначе ломаются ссылки
+    mention = rf"@{re.escape(bot_username)}(?![A-Za-z0-9_])"
+    clean_query = re.sub(mention, "", current, flags=re.IGNORECASE).strip()
 
     if clean_query:
         parts.append(clean_query)
@@ -82,21 +78,17 @@ async def process_and_reply(message: Message):
         return
 
     bot_info = await bot.get_me()
-    bot_username = bot_info.username
 
-    prompt_text = _collect_text(message, bot_username)
+    prompt_text = _collect_text(message, bot_info.username)
 
     if not prompt_text:
         return
 
-    if not dialog_memory.get_context(message.from_user.id):
-        dialog_memory.add_system_prompt(get_preset("default"))
-
     try:
-        image_urls = await _collect_image_urls(message)
+        images = await _collect_images(message)
     except Exception as e:
         logger.warning("Не удалось загрузить изображение: %s", e)
-        image_urls = []
+        images = []
 
     user_info = UserInfo(
         id=message.from_user.id,
@@ -107,11 +99,11 @@ async def process_and_reply(message: Message):
 
     try:
         answer = await ask_llm(
-            message.from_user.id, prompt_text, user_info, image_urls or None
+            message.chat.id, prompt_text, user_info, images, guest=_is_guest(message)
         )
     except Exception as e:
         logger.exception("Ошибка ask_llm")
-        answer = f"Произошла ошибка: {e}"
+        answer = f"Произошла ошибка: {e}"[:ANSWER_MAX_CHAR]
 
     if not answer:
         logger.warning("Пустой ответ от LLM, пропускаю отправку")
@@ -120,8 +112,12 @@ async def process_and_reply(message: Message):
     await answer_gquery(message, answer)
 
 
+def _is_guest(message: Message) -> bool:
+    return bool(getattr(message, "guest_query_id", None))
+
+
 async def answer_gquery(message: Message, text: str):
-    if getattr(message, "guest_query_id", None):
+    if _is_guest(message):
         result_id = hashlib.md5(f"g_{message.guest_query_id}".encode()).hexdigest()
         result = InlineQueryResultArticle(
             id=result_id,
@@ -133,27 +129,45 @@ async def answer_gquery(message: Message, text: str):
         await message.answer(text)
 
 
+def _parse_command(text: str) -> tuple[str, str | None, list[str]]:
+    """'/skill@shio pirate' -> ('skill', 'shio', ['pirate'])"""
+    head, *args = text.split()
+    cmd, _, target = head[1:].partition("@")
+    return cmd, target or None, args
+
+
 async def _handle_command(message: Message, text: str) -> None:
-    uid = message.chat.id
-    args = text.split()
-    cmd = args.pop(0)[1:].split("@")[0]
+    state = dialogs.chat(message.chat.id, _is_guest(message))
+    cmd, _, args = _parse_command(text)
 
     match cmd:
         case "clear":
-            dialog_memory.clear(uid)
+            state.clear()
             await answer_gquery(message, "Контекст диалога очищен.")
         case "skill":
+            available = ", ".join(get_presets())
             if not args:
-                available = ", ".join(get_presets())
                 await answer_gquery(
                     message,
                     f"Доступные скиллы: {available}.\nИспользование: /skill <имя>",
                 )
                 return
-            dialog_memory.add_system_prompt(get_preset(args[0]))
+            if args[0] not in get_presets():
+                await answer_gquery(
+                    message, f"Скилла {args[0]} нет. Доступные: {available}."
+                )
+                return
+            state.persona = args[0]
             await answer_gquery(message, f"Скилл {args[0]} применён.")
         case "ls":
             await answer_gquery(message, ", ".join(get_presets()))
+        case "zv":
+            # /zv — переключить; /zv on и /zv off — задать явно
+            choice = args[0].lower() if args else None
+            state.zv = {"on": True, "off": False}.get(choice, not state.zv)
+            await answer_gquery(
+                message, "Замена букв включена." if state.zv else "Замена букв выключена."
+            )
         case _:
             await answer_gquery(message, "пошел нахуй")
 
@@ -176,21 +190,27 @@ async def handle_guest(message: Message):
 async def handle_normal_message(message: Message):
     bot_info = await bot.get_me()
     bot_tag = f"@{bot_info.username.lower()}"
+    raw = message.text or message.caption or ""
 
     if message.chat.type == "private":
-        raw = message.text or message.caption or ""
         if raw.startswith("/"):
             await _handle_command(message, raw)
         else:
             await process_and_reply(message)
         return
 
-    raw_text = (message.text or message.caption or "").lower()
+    # в группах выполняем только свои команды, чужие не перехватываем
+    if raw.startswith("/"):
+        cmd, target, _ = _parse_command(raw)
+        if cmd in COMMANDS and (target is None or f"@{target.lower()}" == bot_tag):
+            await _handle_command(message, raw)
+            return
+
     is_replied_to_bot = (
         message.reply_to_message
         and message.reply_to_message.from_user
         and message.reply_to_message.from_user.id == bot_info.id
     )
 
-    if bot_tag in raw_text or is_replied_to_bot:
+    if bot_tag in raw.lower() or is_replied_to_bot:
         await process_and_reply(message)

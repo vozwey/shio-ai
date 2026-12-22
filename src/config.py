@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,7 +32,10 @@ class Settings(BaseSettings):
     memory_db_path: str = Field("memory.db", description="Путь к SQLite-базе памяти (загружается при старте)")
     log_level: str = Field("INFO", description="Уровень логирования")
 
-    context_size: int = Field(20, ge=1, description="Размер per-user контекста диалога (сообщений в RAM)")
+    context_size: int = Field(20, ge=1, description="Размер контекста диалога (сообщений в RAM)")
+    context_scope: Literal["chat", "global"] = Field(
+        "chat", description="chat — своя история у каждого чата, global — одна на все чаты"
+    )
     snippet_context_chars: int = Field(25, ge=1, description="Символов контекста вокруг найденного слова в search_memory")
     search_max_results: int = Field(20, ge=1, description="Максимум сниппетов, возвращаемых search_memory")
 
@@ -42,7 +46,7 @@ class Settings(BaseSettings):
         2000, ge=1, description="Лимит символов результата тула для модели"
     )
     tool_max_iterations: int = Field(
-        5, ge=1, description="Максимум итераций тул-коллинга в ask_llm (защита от бесконечного цикла)"
+        5, ge=1, description="Максимум итераций тул-коллинга за один ответ (защита от бесконечного цикла)"
     )
 
 
@@ -65,6 +69,7 @@ MEMORY_DB_PATH = settings.memory_db_path
 LOG_LEVEL = settings.log_level
 ANSWER_MAX_CHAR = settings.answer_max_char
 CONTEXT_SIZE = settings.context_size
+CONTEXT_SCOPE = settings.context_scope
 SNIPPET_CONTEXT_CHARS = settings.snippet_context_chars
 SEARCH_MAX_RESULTS = settings.search_max_results
 TOOL_RESULT_MAX_CHAR = settings.tool_result_max_char
