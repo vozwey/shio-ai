@@ -62,6 +62,7 @@ jobs:
       - name: Проверка, что бинарь полностью статичный
         run: |
           BIN=target/x86_64-unknown-linux-musl/release/shio-ai
+          { file "$BIN"; ldd "$BIN" || true; ls -lh "$BIN"; } | tee static.txt
           file "$BIN"
           if ldd "$BIN" 2>&1 | grep -Eq 'not a dynamic executable|statically linked'; then
             echo "OK: статика, динамического линкера нет"
@@ -85,7 +86,8 @@ jobs:
           LOG_LEVEL: "INFO"
         run: |
           set +e
-          timeout 180 ./shio-ai 2>&1 | tee smoke.log; CODE=$?
+          timeout 180 ./shio-ai > smoke.log 2>&1; CODE=$?
+          cat smoke.log
           test "$CODE" -ne 0 && test -f smoke.db && grep -q "Загружено пар" smoke.log
       - uses: actions/upload-artifact@v4
         with:
@@ -99,11 +101,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          TIP=$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | awk '{print $1}')
-          if [ "$TIP" != "$GITHUB_SHA" ]; then echo "Ветка уже впереди — pushback пропущен"; exit 0; fi
+          git fetch -q origin "${GITHUB_REF_NAME}"
+          git checkout -q -B ciwork "origin/${GITHUB_REF_NAME}"
           mkdir -p .ci
           cp -f build.log .ci/build.log 2>/dev/null || true
           cp -f smoke.log .ci/smoke.log 2>/dev/null || true
+          cp -f static.txt .ci/static.txt 2>/dev/null || true
           rm -f shio-ai smoke.db
           git add -f .ci
           if git diff --cached --quiet; then echo "Нового нет"; exit 0; fi
