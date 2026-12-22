@@ -86,7 +86,7 @@ fn collect_lines(node: ego_tree::NodeRef<'_, scraper::Node>, lines: &mut Vec<Str
             }
         }
         Node::Element(element) => {
-            let name = element.name.local.as_str();
+            let name: &str = &element.name.local;
             if SKIP_TAGS.contains(&name) {
                 return;
             }
