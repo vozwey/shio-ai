@@ -1,0 +1,13 @@
+[2m2026-12-22T19:57:54.989803Z[0m [32m INFO[0m [2mshio_ai[0m[2m:[0m Загружено пар в общую память: 0
+[2m2026-12-22T19:57:55.679333Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m delete_webhook: A Telegram's error: Invalid bot token
+[2m2026-12-22T19:57:56.575744Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 1/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:57:58.743364Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 2/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:00.912240Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 3/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:03.078917Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 4/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:05.247727Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 5/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:07.414704Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 6/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:09.583913Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 7/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:11.750886Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 8/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:13.918308Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 9/10): A Telegram's error: Invalid bot token
+[2m2026-12-22T19:58:16.085755Z[0m [33m WARN[0m [2mshio_ai[0m[2m:[0m get_me (attempt 10/10): A Telegram's error: Invalid bot token
+fatal: get_me: не удалось получить информацию о боте

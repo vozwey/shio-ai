@@ -1,0 +1,3 @@
+target/x86_64-unknown-linux-musl/release/shio-ai: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=bd0dbaa6425b9363ba56186e94731bc34f79f28c, stripped
+	statically linked
+-rwxr-xr-x 2 runner runner 26M Dec 22 19:57 target/x86_64-unknown-linux-musl/release/shio-ai
