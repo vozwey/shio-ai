@@ -2,17 +2,24 @@
 name = "shioai"
 version = "0.1.0"
 description = "Telegram-бот с LLM-бэкендом через OpenAI-совместимое API"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 dependencies = [
-    "aiogram>=3.31.0",
-    "ddgs>=4.0.0",
+    "aiogram>=3.31; python_version >= '3.12'",
+    "aiogram>=3.31,<3.33; python_version < '3.12'",
+    "pydantic-ai-slim[openai]==2.83.0",
+    "pydantic-ai-harness==0.83.0",
     "openai>=1.0.0",
     "pydantic-settings>=2.0.0",
+    "ddgs>=8.1.1",
     "trafilatura>=2.0.0",
 ]
 
 [tool.uv]
-dev-dependencies = []
+dev-dependencies = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

@@ -1,8 +1,14 @@
-from typing import Annotated
+"""Тулы памяти.
+
+Они асинхронные, хотя внутри нет await: так они выполняются в event loop, а не в
+отдельном потоке, и не читают историю одновременно с её изменением.
+"""
+
+from pydantic_ai import RunContext
 
 from src.config import SEARCH_MAX_RESULTS, SNIPPET_CONTEXT_CHARS
-from src.core import dialog_memory, memory
-from src.tools.registry import tool
+from src.core import dialogs, memory
+from src.deps import Deps
 
 
 def _snippet(text: str, query: str, radius: int) -> str | None:
@@ -16,43 +22,52 @@ def _snippet(text: str, query: str, radius: int) -> str | None:
     return f"{prefix}{text[start:end]}{suffix}"
 
 
-@tool("Запомнить важный факт о человеке, группе или мире. Передавай название, значение, теги (список, например ['Про nakiperu', 'музыка']) и, при необходимости, uid владельца.")
-def add_memory(
+async def add_memory(
     name: str,
     value: str,
-    tags: Annotated[list[str] | None, "Список тегов/категорий факта"] = None,
-    owner_uid: Annotated[int | None, "uid владельца факта (если факт о конкретном человеке)"] = None,
+    tags: list[str] | None = None,
+    owner_uid: int | None = None,
 ) -> str:
+    """Запомнить важный факт о человеке, группе или мире. Передавай название, значение, теги (список, например ['Про nakiperu', 'музыка']) и, при необходимости, uid владельца.
+
+    Args:
+        name: Название факта.
+        value: Значение факта.
+        tags: Список тегов/категорий факта.
+        owner_uid: uid владельца факта (если факт о конкретном человеке).
+    """
     memory.add(name, value, tags=tags, user_id=owner_uid)
     return f"Сохранено: {name} = {value}"
 
 
-@tool("Показать все уникальные теги (категории) сохранённых фактов — например, 'Про nakiperu'. Используй, чтобы узнать, какие категории вообще есть.")
-def list_memory_tags() -> str:
+async def list_memory_tags() -> str:
+    """Показать все уникальные теги (категории) сохранённых фактов — например, 'Про nakiperu'. Используй, чтобы узнать, какие категории вообще есть."""
     tags = memory.get_all_tags()
     if not tags:
         return "Тегов пока нет."
     return "\n".join(tags)
 
 
-@tool("Показать все факты из категории (тега). Передавай точное название тега.")
-def get_memory_by_tag(tag: str) -> str:
+async def get_memory_by_tag(tag: str) -> str:
+    """Показать все факты из категории (тега). Передавай точное название тега."""
     pairs = memory.get_by_tag(tag)
     if not pairs:
         return f"Фактов с тегом '{tag}' нет."
     return "\n".join(f"{p.name} = {p.value}" for p in pairs)
 
 
-@tool("Поиск по текущим диалогам (все роли, все пользователи), сохранённым парам памяти и их тегам. Возвращает сниппеты с найденным словом. Можно дополнительно указать тег для поиска только внутри категории.")
-def search_memory(
-    query: str,
-    tag: Annotated[str | None, "Искать только внутри тега/категории"] = None,
-) -> str:
+async def search_memory(ctx: RunContext[Deps], query: str, tag: str | None = None) -> str:
+    """Поиск по истории текущего диалога (все участники), сохранённым парам памяти и их тегам. Возвращает сниппеты с найденным словом. Можно дополнительно указать тег для поиска только внутри категории.
+
+    Args:
+        query: Искомая строка.
+        tag: Искать только внутри тега/категории.
+    """
     results: list[str] = []
-    for msg in dialog_memory.all_messages():
-        snip = _snippet(msg.content, query, SNIPPET_CONTEXT_CHARS)
+    for role, text in dialogs.chat(ctx.deps.chat_id, ctx.deps.guest).texts():
+        snip = _snippet(text, query, SNIPPET_CONTEXT_CHARS)
         if snip:
-            results.append(f"[чат:{msg.role}] {snip}")
+            results.append(f"[чат:{role}] {snip}")
     for p in memory.search(query, tag=tag, limit=SEARCH_MAX_RESULTS):
         tags = ", ".join(p.tags) if p.tags else "без тегов"
         owner = f" (uid={p.user_id})" if p.user_id else ""
@@ -62,8 +77,8 @@ def search_memory(
     return "\n".join(results)
 
 
-@tool("Показать все сохранённые пары «название — значение» с тегами и владельцем.")
-def list_memory() -> str:
+async def list_memory() -> str:
+    """Показать все сохранённые пары «название — значение» с тегами и владельцем."""
     pairs = memory.get_all_full()
     if not pairs:
         return "Память пуста."
@@ -75,8 +90,8 @@ def list_memory() -> str:
     return "\n".join(lines)
 
 
-@tool("Удалить пару из памяти по названию.")
-def delete_memory(name: str) -> str:
+async def delete_memory(name: str) -> str:
+    """Удалить пару из памяти по названию."""
     if memory.delete(name):
         return f"Удалено: {name}"
     return f"Пара '{name}' не найдена."

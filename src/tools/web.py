@@ -1,10 +1,15 @@
-from ddgs import DDGS
+"""Веб-тулы.
+
+Они обычные (синхронные) функции: Pydantic AI запускает такие в отдельном потоке,
+поэтому медленный поиск или загрузка страницы не останавливают бота.
+"""
+
 import trafilatura
-from src.tools.registry import tool
+from ddgs import DDGS
 
 
-@tool("Поиск ссылок в интернете. Возвращает список заголовков и прямых URL. Используй короткие ключевые слова для запроса.")
 def search_web(query: str, max_results: int = 5) -> str:
+    """Поиск ссылок в интернете. Возвращает список заголовков и прямых URL. Используй короткие ключевые слова для запроса."""
     try:
         results = DDGS().text(
             query, region="ru-ru", max_results=max_results, backend="auto"
@@ -31,8 +36,8 @@ def search_web(query: str, max_results: int = 5) -> str:
         return f"Ошибка поиска: {e}"
 
 
-@tool("Загружает страницу по URL и читает её текстовое содержимое. Используй после search_web, выбрав наиболее подходящую ссылку.")
 def fetch_url(url: str, max_chars: int = 4000) -> str:
+    """Загружает страницу по URL и читает её текстовое содержимое. Используй после search_web, выбрав наиболее подходящую ссылку."""
     try:
         downloaded = trafilatura.fetch_url(url)
         if not downloaded:
