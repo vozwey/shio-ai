@@ -1,0 +1,65 @@
+[package]
+name = "shio-ai"
+version = "0.2.0"
+description = "Telegram-бот с LLM-бэкендом через OpenAI-совместимое API (Rust: teloxide + Rig + Turso)"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+
+[lib]
+name = "shio_ai"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shio-ai"
+path = "src/main.rs"
+
+# --- Telegram ---
+# teloxide без native-tls: TLS даёт общий reqwest-клиент на rustls (ring),
+# который мы собираем сами и передаём в Bot::with_client.
+teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler"] }
+
+# --- LLM ---
+# rig-core: completion-модель OpenAI-провайдера, ручной тул-луп (см. src/llm.rs).
+# rig-reqwest: ReqwestClient — адаптер нашего reqwest-клиента к транспорту Rig.
+rig-core = { version = "0.47.2", default-features = false }
+rig-reqwest = { version = "0.47.2", default-features = false }
+
+# --- Память ---
+# Turso (чистый Rust, без C): локальный файл или синхронизация с Turso Cloud.
+turso = { version = "0.8.4", default-features = false, features = ["sync"] }
+
+# --- HTTP (один клиент на всё, см. build_http_client в lib.rs) ---
+# rustls-no-provider: без aws-lc-rs; крипто-провайдер (ring) ставим сами до
+# сборки клиента. Корни: системные (rustls-native-certs) + встроенные Mozilla
+# (webpki-root-certs) — бинарь работает и в scratch-образе без /etc/ssl.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "charset", "http2", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-root-certs = "1"
+
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+base64 = "0.22"
+scraper = "0.24"
+url = "2"
+md5 = "0.7"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler"] }
+
+# Полностью статическая сборка: fat-LTO, один кодогенерационный юнит, без unwind.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+strip = true

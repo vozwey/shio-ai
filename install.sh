@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Установка ShioAI на сервер: клонирует бота в ~/shio-ai, ставит зависимости
-# и вешает systemd-сервис (автозапуск после перезагрузки + перезапуск при падении).
-# Запускать от root. Git и Python 3.11+ уже должны быть установлены.
+# Установка ShioAI на сервер: клонирует бота в ~/shio-ai, собирает полностью
+# статичный бинарь (musl), настраивает systemd-сервис `shio` (автозапуск
+# после перезагрузки + перезапуск при падении). Запускать от root.
+# Ставятся только git и (если нет) Rust через rustup — сам бинарь от хоста
+# не зависит вообще: ни Python, ни libc, ни сертификатов.
 set -e
 
 REPO_URL="https://github.com/vozwey/shio-ai.git"
@@ -21,9 +23,15 @@ if [ "$SCRIPT_DIR" != "$INSTALL_DIR" ] && [ ! -d "$INSTALL_DIR/.git" ]; then
 fi
 cd "$INSTALL_DIR"
 
-echo "==> Создаю виртуальное окружение и ставлю зависимости"
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "==> Cargo не найден, ставлю Rust через rustup"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+  # shellcheck disable=SC1091
+  . "$HOME/.cargo/env"
+fi
+
+echo "==> Собираю статичный бинарь"
+./build-static.sh
 
 if [ ! -f .env ]; then
   cp .env.example .env
@@ -39,7 +47,7 @@ Wants=network-online.target
 
 [Service]
 WorkingDirectory=$INSTALL_DIR
-ExecStart=$INSTALL_DIR/start.sh
+ExecStart=$INSTALL_DIR/shio-ai
 Restart=always
 RestartSec=5
 

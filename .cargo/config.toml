@@ -1,0 +1,9 @@
+# Полностью статическая сборка, включая libc: musl + crt-static.
+# Бинарь не зависит ни от динамического линкера, ни от libc хоста —
+# запускается на любом Linux x86_64 (и в scratch-образе).
+# Локально для gnu-сборки: cargo build --target x86_64-unknown-linux-gnu
+[build]
+target = "x86_64-unknown-linux-musl"
+
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-self-contained=yes"]

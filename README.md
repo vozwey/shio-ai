@@ -1,18 +1,21 @@
-# ShioAI — настраиваемый Telegram-бот с памятью
+# ShioAI — настраиваемый Telegram-бот с памятью (Rust)
 
-Telegram-бот на aiogram 3 + [Pydantic AI](https://ai.pydantic.dev) + OpenAI-совместимый API, с общим контекстом диалога на чат.
+Telegram-бот на Rust: **[teloxide](https://github.com/teloxide/teloxide)** (Telegram API) + **[Rig](https://github.com/0xPlaygrounds/rig)** (LLM, OpenAI-совместимый Chat Completions API) + **[Turso](https://github.com/tursodatabase/turso)** (память) — вместо прежнего стека aiogram / Pydantic AI / SQLite на Python.
+
+Бинарь собирается **полностью статическим** (musl + `crt-static`, включая libc): один файл `shio-ai`, ему не нужны ни Python, ни системная libc, ни CA-сертификаты хоста — запускается где угодно, включая пустой scratch-образ.
 
 ## Возможности
 
-- Все настройки задаются через `.env` (`.env.example` для шаблона)
+- Все настройки задаются через `.env` (`.env.example` для шаблона), имена переменных те же, что в Python-версии
 - Работает в личных сообщениях, в группах (по упоминанию или ответу на сообщение бота) и через **Guest Mode** (ответы через `@bot` в любом чате)
 - Контекст диалога общий для всех участников чата и хранится в оперативной памяти (последние `CONTEXT_SIZE` сообщений) — при перезапуске переписки теряются. В историю попадают вопрос с именем автора и финальный ответ; вызовы тулов и картинки не сохраняются
-- Персоны — файлы в `src/prompts/`. Выбранный скилл и настройка `/zv` не входят в историю, поэтому не слетают при её обрезке
-- Постоянная память — единое SQLite-хранилище пар «название — значение» с тегами и опциональной привязкой к uid владельца. Личные факты о человеке пишутся с тегом (например, «Про nakiperu»), глобальные факты — без владельца. Загружается из SQLite при старте, дальше живёт в RAM
+- Персоны — файлы в `src/prompts/` (встраиваются в бинарь при сборке; новый файл = новый скилл). Выбранный скилл и настройка `/zv` не входят в историю, поэтому не слетают при её обрезке
+- Постоянная память — единое Turso-хранилище пар «название — значение» с тегами и опциональной привязкой к uid владельца. Схема базы совпадает с прежней SQLite-схемой: существующий `porno.db`/`memory.db` открывается как есть. Локально писаться может как в файл, так и (если заданы `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`) с синхронизацией в Turso Cloud. Загружается из Turso при старте, дальше живёт в RAM
 - Тул-коллинг: `search_web`, `fetch_url`, `add_memory` (с тегами и `owner_uid`), `search_memory` (поиск по диалогам + парам + тегам), `list_memory_tags` (все категории), `get_memory_by_tag` (факты категории), `list_memory`, `delete_memory`
 - `search_memory(query, tag)` ищет подстроку (case-insensitive) по истории текущего диалога, названиям, значениям и тегам фактов; `tag` фильтрует поиск внутри категории
 - Лимит ответа: `max_tokens` через API + жёсткая обрезка до `ANSWER_MAX_CHAR` символов
-- Модель сама решает, когда вызвать инструмент, и может сделать несколько кругов подряд, видя все результаты. На последнем разрешённом запросе тулы отключаются, и она отвечает тем, что есть. Результаты инструментов в ответ пользователю не попадают.
+- Модель сама решает, когда вызвать инструмент, и может сделать несколько кругов подряд, видя все результаты. На последнем разрешённом запросе тулы отключаются (`tool_choice=none` + wrap-up подсказка), и она отвечает тем, что есть. Результаты инструментов в ответ пользователю не попадают. Ошибки тулов уходят модели строкой «Ошибка тула: …», а не роняют бота
+- Картинки (фото и image-документы, в том числе прикреплённые к сообщению-ответу) отправляются модели; в историю пишется пометка `[изображение]`
 
 ## Команды
 
@@ -27,67 +30,30 @@ Telegram-бот на aiogram 3 + [Pydantic AI](https://ai.pydantic.dev) + OpenAI
 
 ## Быстрый старт
 
-Одна команда — и всё: клонирует репозиторий в текущую папку, создаёт venv, ставит зависимости, готовит `.env` и запускает бота. Нужны только `git` и Python 3.11+:
+Нужны Rust (cargo) и `musl-tools`, если собираешь на своей машине:
 
 ```bash
-[ -d shio-ai/.git ] || git clone https://github.com/vozwey/shio-ai.git
+git clone https://github.com/vozwey/shio-ai.git
 cd shio-ai
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-[ -f .env ] || cp .env.example .env
+cp .env.example .env   # вписать TELEGRAM_BOT_TOKEN и OPENAI_API_KEY
+./build-static.sh      # соберёт ./shio-ai — полностью статичный бинарь
 ./start.sh
 ```
 
-Что произойдёт:
+`build-static.sh` собирает таргет `x86_64-unknown-linux-musl` (см. `.cargo/config.toml`: musl + `+crt-static` + `link-self-contained`), копирует бинарь в корень репозитория и проверяет `ldd` — должна быть строка `not a dynamic executable`. Дальше этот один файл можно копировать на сервер без всего остального репозитория (рядом нужен только `.env` и файл базы памяти — персоны уже зашиты в бинарь).
 
-1. В текущей директории появится папка `shio-ai/` — клон репозитория (если она уже есть, клонирование пропускается)
-2. Создастся виртуальное окружение `.venv` и встанут все зависимости из `requirements.txt`
-3. Из `.env.example` создастся `.env` (если его ещё нет — существующий не трогается)
-4. Бот запустится через `start.sh` и будет работать в этом терминале (`Ctrl+C` — остановить)
+Если Rust ставить не хочется: в GitHub Actions каждое событие собирает такой же статичный бинарь и кладёт его в артефакт запуска (`shio-ai-static`, плюс `shio-ai.sha256`).
 
-> Перед первым запуском впиши токены в `.env` (`TELEGRAM_BOT_TOKEN` и `OPENAI_API_KEY`), иначе бот упадёт на старте.
-
-Повторный запуск, когда всё уже настроено:
+Docker — образ собирается из `rust:alpine`, рантайм — пустой `scratch`:
 
 ```bash
-cd shio-ai && ./start.sh
-```
-
-Обновление до последней версии с GitHub (`git pull` + переустановка зависимостей):
-
-```bash
-cd shio-ai && ./update.sh
-```
-
-> Если `python3 -m venv` ругается — на Debian/Ubuntu поставь `sudo apt install python3-venv`.
-
-### Windows (PowerShell)
-
-```powershell
-git clone https://github.com/vozwey/shio-ai.git
-cd shio-ai
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-notepad .env
-.\.venv\Scripts\python.exe main.py
-```
-
-## Установка вручную
-
-Если хочется по шагам (или репозиторий уже склонирован):
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env
-# отредактируйте .env — обязательны TELEGRAM_BOT_TOKEN и OPENAI_API_KEY
-.venv/bin/python main.py
+docker build -t shio-ai .
+docker run -d --restart unless-stopped --env-file .env -v "$PWD/data:/data" -w /data shio-ai
 ```
 
 ## Установка на сервер
 
-Скрипт `install.sh` делает всё сам: клонирует бота в `~/shio-ai`, ставит зависимости, настраивает systemd-сервис `shio` (автозапуск после перезагрузки + перезапуск при падении) и запускает бота. Запускать от root — `sudo` не нужен; git и Python 3.11+ уже должны быть установлены.
+Скрипт `install.sh` делает всё сам: клонирует бота в `~/shio-ai`, при необходимости ставит Rust через rustup, собирает статичный бинарь, настраивает systemd-сервис `shio` (автозапуск после перезагрузки + перезапуск при падении) и запускает бота. Запускать от root.
 
 Одна команда — скачивает `install.sh` и сразу его запускает:
 
@@ -130,9 +96,12 @@ cd ~/shio-ai && ./update.sh && systemctl restart shio
 | `OPENAI_TEMPERATURE` | `0.7` | Температура генерации |
 | `OPENAI_MAX_TOKENS` | `1500` | Лимит токенов ответа **через API** |
 | `OPENAI_REASONING_EFFORT` | *(не задан)* | `reasoning_effort` для reasoning-моделей |
-| `OPENAI_USER_AGENT` | `claude-cli/2.0.0 (external, cli)` | User-Agent запросов к API (agentrouter отклоняет незнакомые); пустая строка — стандартный |
-| `MEMORY_DB_PATH` | `memory.db` | Путь к SQLite-базе памяти (загружается при старте) |
-| `LOG_LEVEL` | `INFO` | Уровень логирования |
+| `OPENAI_USER_AGENT` | `claude-cli/2.0.0 (external, cli)` | User-Agent запросов к LLM API (agentrouter отклоняет незнакомые); пустая строка — стандартный |
+| `MEMORY_DB_PATH` | `memory.db` | Путь к Turso-базе памяти (загружается при старте) |
+| `TURSO_DB_PATH` | — | То же, приоритетнее `MEMORY_DB_PATH` |
+| `TURSO_DATABASE_URL` | *(не задан)* | Если задан — синхронизация с Turso Cloud (локальный файл — рабочая копия) |
+| `TURSO_AUTH_TOKEN` | *(не задан)* | Токен Turso Cloud |
+| `LOG_LEVEL` | `INFO` | Уровень логирования (или EnvFilter-директивы вида `shio_ai=debug`) |
 | `ANSWER_MAX_CHAR` | `4000` | Жёсткий лимит символов финального ответа |
 | `CONTEXT_SIZE` | `20` | Размер контекста диалога (сообщений в RAM) |
 | `CONTEXT_SCOPE` | `chat` | `chat` — своя история, скилл и `/zv` у каждого чата; `global` — одна на все чаты |
@@ -147,11 +116,33 @@ cd ~/shio-ai && ./update.sh && systemctl restart shio
 > `OPENAI_MAX_TOKENS=1500` ≈ 4000–6000 русских символов; если модель всё же вернёт больше,
 > ответ будет обрезан до `ANSWER_MAX_CHAR`.
 
+## Как устроено внутри (и что чем заменено)
+
+| Python-версия | Rust-версия |
+| --- | --- |
+| aiogram 3 (Bot, Dispatcher) | teloxide 0.17 (Bot, Dispatcher) |
+| Pydantic AI `Agent` | Rig: completion-модель OpenAI-провайдера (`rig_core`), ручной тул-луп в `src/llm.rs` |
+| `ToolGuard` + `WrapUpAtLimits` | своя обёртка в том же лупе: лог, обрезка результата, wrap-up на последнем круге |
+| sqlite3 (файл памяти) | Turso (`turso`): локальный файл, опционально Turso Cloud sync |
+| ddgs + trafilatura | DuckDuckGo HTML + свой экстрактор текста на `scraper` (`src/tools/web.rs`) |
+| pydantic-settings | `src/config.rs` (dotenvy + парсинг из env) |
+| logging | tracing / tracing-subscriber |
+
+Пара мест, где teloxide пока не дотягивает до aiogram, поэтому сделан минимально свой код:
+
+- **Guest Mode.** teloxide 0.17 не знает апдейты `guest_message` и метод `answerGuestQuery`. Поэтому поллинг не штатный, а `GuestAwareListener` в `src/bot.rs`: он ходит в `getUpdates` (`allowed_updates=["message","guest_message"]`), guest-сообщения обрабатывает сам, остальные отдаёт в Dispatcher как обычные Update. Ответ guest'у уходит прямым POST `answerGuestQuery`.
+- **TLS.** Чтобы бинарь остался статическим, `native-tls`/OpenSSL не используется вообще: один reqwest-клиент на rustls с **ring** (без aws-lc-rs, которому нужен cmake) и провайдером крипты, установленным вручную. Корни — системные плюс встроенные Mozilla (`webpki-root-certs`), поэтому HTTPS работает и в scratch-образе. Этот клиент передаётся и в teloxide (`Bot::with_client`), и в Rig (`rig_reqwest::ReqwestClient::from`), и в веб-тулы.
+
+Нюансы совместимости с прежним поведением:
+
+- В API всегда уходит `max_tokens`, а не `max_completion_tokens` (DeepSeek и OpenAI-совместимые шлюзы ждут именно его) — Rig для этого используется через Chat Completions wire (`client.chat(...)`), а не Responses.
+- Для моделей с `deepseek` в имени выбирается DeepSeek-диалект Rig: без него Rig не возвращает `reasoning_content` в историю, а DeepSeek без него в истории с тулами отвечает ошибкой. Reasoning финального ответа сохраняется (как раньше) и уходит обратно в следующих запросах.
+- `OPENAI_USER_AGENT` по-прежнему можно задать — agentrouter иначе отвечает 401.
+
 ## Тесты
 
 ```bash
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest
+cargo test
 ```
 
-Сеть и токены не нужны: вместо модели — локальный поддельный OpenAI-сервер, вместо Telegram — поддельная сессия aiogram, апдейты проходят через настоящие хендлеры.
+Сеть и токены не нужны: вместо модели — локальный поддельный OpenAI-сервер (тесты видят настоящие HTTP-запросы Rig: заголовки, `max_tokens`, тулы, `reasoning_content`), вместо Telegram — JSON-сообщения teloxide напрямую в хендлеры/роутинг, вместо «память с нуля» — настоящая Turso-база, включая открытие файла, созданного старой Python-версией (`tests/fixtures/legacy.db`).
