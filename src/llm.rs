@@ -279,7 +279,7 @@ impl Llm {
                     guest,
                     vec![
                         compact_user,
-                        Message::Assistant(AssistantMessage::new(compact_assistant)),
+                        Message::Assistant(compact_assistant),
                     ],
                 );
 
