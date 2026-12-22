@@ -210,7 +210,7 @@ async fn collect_images(app: &AppState, msg: &Message) -> Result<Vec<Img>, BoxEr
         if let Some((file_id, mime)) = image_file(source) {
             let file = app
                 .bot
-                .get_file(file_id)
+                .get_file(teloxide::types::FileId(file_id))
                 .send()
                 .await
                 .map_err(|e| -> BoxError { e.to_string().into() })?;
@@ -280,7 +280,7 @@ async fn process_and_reply(app: &AppState, msg: &Message, guest_query_id: Option
     };
 
     let guest = guest_query_id.is_some();
-    let answer = match app.llm.ask(
+    let reply_text = match app.llm.ask(
         &app.dialogs,
         msg.chat.id.0,
         &prompt_text,
@@ -297,12 +297,12 @@ async fn process_and_reply(app: &AppState, msg: &Message, guest_query_id: Option
         }
     };
 
-    if answer.is_empty() {
+    if reply_text.is_empty() {
         tracing::warn!("Пустой ответ от LLM, пропускаю отправку");
         return;
     }
 
-    answer(app, msg, guest_query_id.as_deref(), &answer).await;
+    answer(app, msg, guest_query_id.as_deref(), &reply_text).await;
 }
 
 async fn handle_command(app: &AppState, msg: &Message, raw: &str, guest_query_id: Option<&str>) {

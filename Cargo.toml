@@ -19,7 +19,7 @@ path = "src/main.rs"
 # --- Telegram ---
 # teloxide без native-tls: TLS даёт общий reqwest-клиент на rustls (ring),
 # который мы собираем сами и передаём в Bot::with_client.
-teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler"] }
+teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler", "rustls", "rustls-native-roots"] }
 
 # --- LLM ---
 # rig-core: completion-модель OpenAI-провайдера, ручной тул-луп (см. src/llm.rs).
@@ -35,7 +35,7 @@ turso = { version = "0.8.4", default-features = false, features = ["sync"] }
 # rustls-no-provider: без aws-lc-rs; крипто-провайдер (ring) ставим сами до
 # сборки клиента. Корни: системные (rustls-native-certs) + встроенные Mozilla
 # (webpki-root-certs) — бинарь работает и в scratch-образе без /etc/ssl.
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "charset", "http2", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "charset", "http2", "system-proxy", "query"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
 webpki-root-certs = "1"
@@ -49,6 +49,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy = "0.15"
 base64 = "0.22"
 scraper = "0.24"
+ego-tree = "0.10"
 url = "2"
 md5 = "0.7"
 
@@ -56,7 +57,7 @@ md5 = "0.7"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler"] }
+teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler", "rustls", "rustls-native-roots"] }
 
 # Полностью статическая сборка: fat-LTO, один кодогенерационный юнит, без unwind.
 [profile.release]

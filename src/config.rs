@@ -94,7 +94,7 @@ impl Config {
             openai_reasoning_effort: non_empty("OPENAI_REASONING_EFFORT"),
             openai_user_agent: match get("OPENAI_USER_AGENT") {
                 None => Some("claude-cli/2.0.0 (external, cli)".into()),
-                Some(v) => non_empty("OPENAI_USER_AGENT"),
+                Some(_) => non_empty("OPENAI_USER_AGENT"),
             },
             turso_db_path: get("TURSO_DB_PATH")
                 .or_else(|| get("MEMORY_DB_PATH"))

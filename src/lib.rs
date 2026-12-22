@@ -67,6 +67,7 @@ pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) ->
 /// ring — крипто-провайдер rustls (reqwest собран с rustls-no-provider,
 /// без aws-lc-rs: статика на musl собирается простым cc, без cmake).
 /// Вызывать до сборки любого reqwest-клиента; второй вызов — no-op.
+#[allow(deprecated)] // ring::default_provider помечен deprecated (pq), но нам он и нужен
 pub fn install_crypto_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -94,7 +95,10 @@ pub async fn run() -> Result<(), BoxError> {
     let llm_http = build_http_client(config.openai_user_agent.as_deref(), None);
     let app_http = build_http_client(None, Some(Duration::from_secs(120)));
 
-    let bot = Bot::with_client(config.telegram_bot_token.clone(), app_http.clone());
+    // teloxide-core внутри на reqwest 0.12, а rig-reqwest — на 0.13: общий клиент
+    // не скомпилируется. Bot собирает свой клиент (фича rustls у teloxide),
+    // наш app_http идёт на polling, guest-ответы и скачивание картинок.
+    let bot = Bot::new(config.telegram_bot_token.clone());
 
     if let Err(e) = bot.delete_webhook().drop_pending_updates(true).send().await {
         tracing::warn!("delete_webhook: {e}");

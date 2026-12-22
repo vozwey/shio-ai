@@ -68,12 +68,12 @@ const BLOCK_TAGS: &[&str] = &[
     "blockquote", "pre", "td", "th", "table", "ul", "ol", "figure", "figcaption",
 ];
 
-fn find_first(document: &Html, tag: &str) -> Option<scraper::ElementRef<'_>> {
+fn find_first<'a>(document: &'a Html, tag: &str) -> Option<scraper::ElementRef<'a>> {
     let selector = Selector::parse(tag).ok()?;
     document.select(&selector).next()
 }
 
-fn collect_lines(node: scraper::node::NodeRef<'_>, lines: &mut Vec<String>, current: &mut String) {
+fn collect_lines(node: ego_tree::NodeRef<'_, scraper::Node>, lines: &mut Vec<String>, current: &mut String) {
     use scraper::Node;
     match node.value() {
         Node::Text(text) => {
@@ -86,7 +86,7 @@ fn collect_lines(node: scraper::node::NodeRef<'_>, lines: &mut Vec<String>, curr
             }
         }
         Node::Element(element) => {
-            let name = element.name.as_str();
+            let name = element.name.local.as_str();
             if SKIP_TAGS.contains(&name) {
                 return;
             }
