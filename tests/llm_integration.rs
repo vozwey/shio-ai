@@ -260,7 +260,8 @@ async fn image_is_sent_but_not_stored() {
     assert!(raw.contains("что тут?"));
 
     llm.ask(&dialogs, 1, "а ещё?", None, vec![], false).await.unwrap();
-    let second = server.requests().last().unwrap();
+    let requests = server.requests();
+    let second = requests.last().unwrap();
     let previous = &users_of(second)[0];
     assert!(previous.ends_with("что тут?\n[изображение]"), "{previous}");
     assert!(!second.to_string().contains("base64"), "base64 в историю не попадает");
