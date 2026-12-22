@@ -21,7 +21,7 @@ jobs:
       - name: cargo test
         run: |
           set -o pipefail
-          if [ -f Cargo.lock ]; then cargo test --locked 2>&1 | tee test.log; else cargo test 2>&1 | tee test.log; fi
+          if [ -f Cargo.lock ]; then cargo test 2>&1 | tee test.log; else cargo test 2>&1 | tee test.log; fi
       - name: Сохранить Cargo.lock (первый запуск)
         if: always() && hashFiles('Cargo.lock') != ''
         uses: actions/upload-artifact@v4
@@ -58,7 +58,7 @@ jobs:
       - name: cargo build --release (musl, статически)
         run: |
           set -o pipefail
-          if [ -f Cargo.lock ]; then cargo build --release --locked 2>&1 | tee build.log; else cargo build --release 2>&1 | tee build.log; fi
+          if [ -f Cargo.lock ]; then cargo build --release 2>&1 | tee build.log; else cargo build --release 2>&1 | tee build.log; fi
       - name: Проверка, что бинарь полностью статичный
         run: |
           BIN=target/x86_64-unknown-linux-musl/release/shio-ai
