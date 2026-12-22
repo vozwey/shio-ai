@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn zv_replaces_only_mapped_letters() {
-        assert_eq!(zv("Здравствуй, мир"), "Zdravstvuy, mir");
+        assert_eq!(zv("Здравствуй, мир"), "Zдраvzтvуй, мир"); // только з/с/в, как в Python
         assert_eq!(zv("abc XYZ"), "abc XYZ");
     }
 
