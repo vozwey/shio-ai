@@ -1,0 +1,34 @@
+# Изолированный запуск ShioAI.
+#   docker compose pull && docker compose up -d
+# Бот: пустой scratch-образ (нет шелла и ОС), read-only, без capabilities,
+# без открытых портов. search_web/fetch_url выходят в сеть только через Tor,
+# поэтому сайты (и модель) не видят IPv4 сервера.
+services:
+  shio:
+    image: ghcr.io/vozwey/shio-ai:latest
+    container_name: shio
+    hostname: sandbox
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      WEB_PROXY: http://tor:8118
+    working_dir: /data
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ./data:/data
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    depends_on:
+      - tor
+
+  tor:
+    image: dperson/torproxy:latest
+    container_name: shio-tor
+    restart: unless-stopped

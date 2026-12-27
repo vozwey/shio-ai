@@ -19,9 +19,8 @@ use crate::storage::{DialogStore, Memory};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Один reqwest-клиент на весь процесс (пул, rustls на ring, корни —
-/// системные + встроенные Mozilla, чтобы работало и без /etc/ssl).
-pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) -> reqwest::Client {
+/// Корни: системные + встроенные Mozilla (работает и в scratch без /etc/ssl).
+fn root_certs() -> Vec<reqwest::Certificate> {
     let mut certs: Vec<reqwest::Certificate> = Vec::new();
     let native = rustls_native_certs::load_native_certs();
     if !native.errors.is_empty() {
@@ -37,6 +36,13 @@ pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) ->
             certs.push(cert);
         }
     }
+    certs
+}
+
+/// Один reqwest-клиент на весь процесс (пул, rustls на ring, корни —
+/// системные + встроенные Mozilla, чтобы работало и без /etc/ssl).
+pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) -> reqwest::Client {
+    let certs = root_certs();
 
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
@@ -60,6 +66,43 @@ pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) ->
                 .connect_timeout(Duration::from_secs(15))
                 .build()
                 .expect("reqwest client build")
+        }
+    }
+}
+
+/// Отдельный клиент только для веб-тулов (search_web / fetch_url), которыми
+/// управляет модель. Весь его трафик идёт через `proxy` (WEB_PROXY, например
+/// Tor/Privoxy), поэтому сайты видят не IP сервера. Редиректы на внутренние
+/// адреса не выполняются.
+pub fn build_web_client(proxy: Option<&str>) -> reqwest::Client {
+    let certs = root_certs();
+    let make = |with_certs: bool| {
+        let mut builder = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    attempt.error("слишком много редиректов")
+                } else if tools::guard::check_url(attempt.url().as_str()).is_err() {
+                    attempt.stop()
+                } else {
+                    attempt.follow()
+                }
+            }));
+        if let Some(p) = proxy {
+            let proxy = reqwest::Proxy::all(p).expect("WEB_PROXY: некорректный адрес прокси");
+            builder = builder.proxy(proxy);
+        }
+        if with_certs {
+            builder = builder.tls_certs_only(certs.clone());
+        }
+        builder.build()
+    };
+    match make(!certs.is_empty()) {
+        Ok(client) => client,
+        Err(e) => {
+            tracing::warn!("web-клиент без своих корней: {e}");
+            make(false).expect("web client build")
         }
     }
 }
@@ -95,6 +138,20 @@ pub async fn run() -> Result<(), BoxError> {
     let llm_http = build_http_client(config.openai_user_agent.as_deref(), None);
     let app_http = build_http_client(None, Some(Duration::from_secs(120)));
 
+    // Веб-тулы модели ходят в интернет только через WEB_PROXY.
+    let web_proxy = std::env::var("WEB_PROXY")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    match &web_proxy {
+        Some(_) => tracing::info!("search_web/fetch_url идут через WEB_PROXY"),
+        None => tracing::warn!(
+            "WEB_PROXY не задан: search_web/fetch_url выходят в интернет напрямую, \
+             сайты увидят IP сервера"
+        ),
+    }
+    let web_http = build_web_client(web_proxy.as_deref());
+
     // teloxide-core внутри на reqwest 0.12, а rig-reqwest — на 0.13: общий клиент
     // не скомпилируется. Bot собирает свой клиент (фича rustls у teloxide),
     // наш app_http идёт на polling, guest-ответы и скачивание картинок.
@@ -120,7 +177,7 @@ pub async fn run() -> Result<(), BoxError> {
     }
     let me = me.ok_or_else(|| -> BoxError { "get_me: не удалось получить информацию о боте".into() })?;
 
-    let llm = Arc::new(llm::build_llm(config.clone(), llm_http, app_http.clone(), memory.clone()));
+    let llm = Arc::new(llm::build_llm(config.clone(), llm_http, web_http, memory.clone()));
 
     let app = bot::AppState {
         config,
