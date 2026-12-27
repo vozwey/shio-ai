@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Переезд ShioAI в изолированный контейнер (docker compose + Tor для веб-тулов).
+# Переезд ShioAI в строго изолированный контейнер (docker compose: internal-сеть,
+# allowlist-прокси для Telegram/LLM, Tor для веб-тулов).
 # Компиляция на сервере не нужна: образ собирает GitHub Actions.
 set -euo pipefail
 
@@ -19,6 +20,7 @@ fi
 mkdir -p "$DIR/data"
 cd "$DIR"
 curl -fsSL "$RAW/docker-compose.yml" -o docker-compose.yml
+curl -fsSL "$RAW/squid.conf" -o squid.conf
 
 if [ ! -f .env ]; then
   if [ -f "$OLD/.env" ]; then
@@ -29,6 +31,13 @@ if [ ! -f .env ]; then
   fi
 fi
 chmod 600 .env
+
+if [ ! -f allow.txt ]; then
+  BASE="$(grep -E '^OPENAI_BASE_URL=' .env | head -n1 | cut -d= -f2- | tr -d "\"' " || true)"
+  HOST="$(printf '%s' "${BASE:-https://api.openai.com/v1}" | sed -E 's#^[a-zA-Z]+://##; s#[/:].*$##')"
+  printf 'api.telegram.org\n%s\n' "$HOST" > allow.txt
+  echo "==> Разрешённые домены в $DIR/allow.txt: $(tr '\n' ' ' < allow.txt)"
+fi
 
 if [ -f "$OLD/memory.db" ] && [ ! -f data/memory.db ]; then
   cp "$OLD/memory.db" data/memory.db
