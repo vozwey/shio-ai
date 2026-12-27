@@ -4,6 +4,7 @@
 //! (аналог ToolGuard в Python): лог, обрезка результата, ошибка — строкой
 //! модели вместо падения.
 
+pub mod guard;
 pub mod memory;
 pub mod web;
 
@@ -80,6 +81,12 @@ impl Tools {
     ) -> Result<String, String> {
         if let Some(raw) = invalid_arguments {
             return fail(format!("failed to parse tool arguments: {raw}"));
+        }
+        if name == "fetch_url" {
+            let url = arguments.get("url").and_then(|v| v.as_str()).unwrap_or_default();
+            if let Err(reason) = guard::check_url(url) {
+                return Ok(format!("Запрещённый URL: {reason}"));
+            }
         }
         let value = serde_json::Value::Object(arguments.clone());
         let mut ctx = ToolContext::new();
