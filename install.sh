@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Установка ShioAI на сервер: клонирует бота в ~/shio-ai, собирает полностью
-# статичный бинарь (musl), настраивает systemd-сервис `shio` (автозапуск
-# после перезагрузки + перезапуск при падении). Запускать от root.
-# Ставятся только git и (если нет) Rust через rustup — сам бинарь от хоста
-# не зависит вообще: ни Python, ни libc, ни сертификатов.
-set -e
+# Установка ShioAI на сервер: клонирует репо в ~/shio-ai, скачивает готовый
+# полностью статический бинарь (musl) из GitHub Releases и настраивает
+# systemd-сервис `shio`. Компиляция и Rust на сервере не нужны.
+set -euo pipefail
 
 REPO_URL="https://github.com/vozwey/shio-ai.git"
 INSTALL_DIR="$HOME/shio-ai"
@@ -23,15 +21,8 @@ if [ "$SCRIPT_DIR" != "$INSTALL_DIR" ] && [ ! -d "$INSTALL_DIR/.git" ]; then
 fi
 cd "$INSTALL_DIR"
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "==> Cargo не найден, ставлю Rust через rustup"
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
-  # shellcheck disable=SC1091
-  . "$HOME/.cargo/env"
-fi
-
-echo "==> Собираю статичный бинарь"
-./build-static.sh
+echo "==> Скачиваю готовый статический бинарь из GitHub Releases"
+./update.sh
 
 if [ ! -f .env ]; then
   cp .env.example .env

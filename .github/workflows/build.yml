@@ -3,10 +3,11 @@ name: build
 on:
   push:
     branches: [main, "arena/**"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -43,6 +44,9 @@ jobs:
           else
             echo "ОШИБКА: бинарь динамический"; ldd "$BIN" || true; exit 1
           fi
+          if readelf -d "$BIN" 2>/dev/null | grep -q '(NEEDED)'; then
+            echo "ОШИБКА: найдены динамические зависимости (NEEDED)"; readelf -d "$BIN"; exit 1
+          fi
           cp "$BIN" shio-ai
           sha256sum shio-ai | tee shio-ai.sha256
       - name: "Smoke: без конфига — понятная ошибка и ненулевой код"
@@ -69,3 +73,28 @@ jobs:
           path: |
             shio-ai
             shio-ai.sha256
+      - name: Публикация статического бинаря в GitHub Releases
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            TITLE="ShioAI ${TAG}"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" shio-ai shio-ai.sha256 --clobber
+            else
+              gh release create "$TAG" shio-ai shio-ai.sha256 --title "$TITLE" --generate-notes --latest
+            fi
+          else
+            TAG="latest"
+            git tag -f "$TAG"
+            git push origin "refs/tags/$TAG" --force
+            NOTES="Автоматическая полностью статическая сборка (x86_64-unknown-linux-musl) из коммита ${GITHUB_SHA}."
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" shio-ai shio-ai.sha256 --clobber
+              gh release edit "$TAG" --title "ShioAI latest (${GITHUB_SHA::7})" --notes "$NOTES" --latest
+            else
+              gh release create "$TAG" shio-ai shio-ai.sha256 --title "ShioAI latest (${GITHUB_SHA::7})" --notes "$NOTES" --latest
+            fi
+          fi
