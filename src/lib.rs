@@ -1,5 +1,4 @@
-//! ShioAI: Telegram-бот с LLM-бэкендом (teloxide + Rig + Turso), полностью
-//! статичный бинарь (musl, см. .cargo/config.toml).
+//! ShioAI: Telegram-бот с LLM-бэкендом (teloxide + Rig + Turso).
 
 pub mod bot;
 pub mod config;
@@ -65,7 +64,7 @@ pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) ->
 }
 
 /// ring — крипто-провайдер rustls (reqwest собран с rustls-no-provider,
-/// без aws-lc-rs: статика на musl собирается простым cc, без cmake).
+/// без aws-lc-rs, которому нужен cmake).
 /// Вызывать до сборки любого reqwest-клиента; второй вызов — no-op.
 #[allow(deprecated)] // ring::default_provider помечен deprecated (pq), но нам он и нужен
 pub fn install_crypto_provider() {
@@ -81,8 +80,8 @@ fn init_logging(level: &str) {
     let _ = tracing_subscriber::fmt().with_env_filter(filter).init();
 }
 
-pub async fn run() -> Result<(), BoxError> {
-    let config = Arc::new(Config::from_env()?);
+pub async fn run(config_path: &std::path::Path) -> Result<(), BoxError> {
+    let config = Arc::new(Config::load(config_path)?);
     init_logging(&config.log_level);
 
     install_crypto_provider();
@@ -92,7 +91,7 @@ pub async fn run() -> Result<(), BoxError> {
 
     let dialogs = Arc::new(DialogStore::new(config.context_size, config.context_scope.clone()));
 
-    let llm_http = build_http_client(config.openai_user_agent.as_deref(), None);
+    let llm_http = build_http_client(config.llm_user_agent.as_deref(), None);
     let app_http = build_http_client(None, Some(Duration::from_secs(120)));
 
     // teloxide-core внутри на reqwest 0.12, а rig-reqwest — на 0.13: общий клиент

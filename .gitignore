@@ -1,5 +1,6 @@
 /target/
-/shio-ai
+/data/
+/config.toml
 *.env
 .env
 *.db

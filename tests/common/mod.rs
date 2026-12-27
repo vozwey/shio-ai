@@ -1,7 +1,6 @@
 //! Общее для интеграционных тестов: поддельный OpenAI-совместимый сервер
 //! (порт tests/fake_llm.py) — тесты видят настоящие HTTP-запросы бота.
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -276,28 +275,24 @@ pub fn temp_db_path() -> String {
 }
 
 pub fn test_config(base_url: &str) -> Arc<Config> {
-    let mut vars: HashMap<String, String> = HashMap::new();
-    for (k, v) in [
-        ("TELEGRAM_BOT_TOKEN", "123456:TEST-token"),
-        ("OPENAI_API_KEY", "test-key"),
-        ("OPENAI_MODEL", "deepseek-v4-flash"),
-        ("OPENAI_TEMPERATURE", "1.0"),
-        ("OPENAI_MAX_TOKENS", "1500"),
-        ("OPENAI_USER_AGENT", TEST_UA),
-        ("OPENAI_REASONING_EFFORT", ""),
-        ("CONTEXT_SIZE", "20"),
-        ("CONTEXT_SCOPE", "chat"),
-        ("ANSWER_MAX_CHAR", "4000"),
-        ("TOOL_MAX_ITERATIONS", "5"),
-        ("TOOL_RESULT_MAX_CHAR", "2000"),
-        ("SNIPPET_CONTEXT_CHARS", "25"),
-        ("SEARCH_MAX_RESULTS", "20"),
-    ] {
-        vars.insert(k.to_string(), v.to_string());
-    }
-    vars.insert("OPENAI_BASE_URL".to_string(), base_url.to_string());
-    vars.insert("MEMORY_DB_PATH".to_string(), temp_db_path());
-    Arc::new(Config::from_vars(&vars).expect("test config"))
+    let db = temp_db_path();
+    let text = format!(
+        r#"
+[telegram]
+token = "123456:TEST-token"
+
+[llm]
+api_key = "test-key"
+base_url = "{base_url}"
+model = "deepseek-v4-flash"
+temperature = 1.0
+user_agent = "{TEST_UA}"
+
+[memory]
+path = '{db}'
+"#
+    );
+    Arc::new(Config::from_toml(&text).expect("test config"))
 }
 
 pub async fn make_env(server: &FakeLlm) -> (Arc<Llm>, Arc<DialogStore>, Arc<Memory>) {

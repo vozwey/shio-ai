@@ -1,0 +1,30 @@
+# cp config.example.toml config.toml и заполнить.
+
+[telegram]
+token = ""  # от @BotFather
+
+[llm]
+# Любой API, совместимый с OpenAI Chat Completions (это протокол, а не компания).
+api_key = ""
+base_url = "https://agentrouter.org/v1"  # /v1 обязателен
+model = "deepseek-v4-flash"
+temperature = 1.0
+max_tokens = 1500
+# reasoning_effort = "low"
+# agentrouter отклоняет незнакомые клиенты; "" — не подменять User-Agent
+user_agent = "claude-cli/2.0.0 (external, cli)"
+
+[memory]
+path = "memory.db"  # относительно ./data на хосте
+# turso_url = "libsql://your-db.turso.io"
+# turso_token = ""
+
+[bot]
+log_level = "info"
+context_size = 20          # сообщений истории в RAM
+context_scope = "chat"     # "chat" или "global"
+snippet_context_chars = 25
+search_max_results = 20
+answer_max_chars = 4000
+tool_result_max_chars = 2000
+tool_max_iterations = 5

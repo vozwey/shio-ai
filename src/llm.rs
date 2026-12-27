@@ -113,17 +113,17 @@ pub fn build_llm(
     // DeepSeek-диалект нужен не ради температуры, а ради reasoning_content:
     // Rig возвращает его в историю только когда диалект/модель его знают,
     // а DeepSeek без него в истории с тулами отвечает ошибкой.
-    let dialect = if config.openai_model.to_lowercase().contains("deepseek") {
+    let dialect = if config.llm_model.to_lowercase().contains("deepseek") {
         &DEEPSEEK_DIALECT
     } else {
         &OPENAI_DIALECT
     };
-    let mut provider = OpenAIConfig::with_key(dialect, config.openai_api_key.as_str());
-    provider.base_url = config.openai_base_url.trim_end_matches('/').to_string();
+    let mut provider = OpenAIConfig::with_key(dialect, config.llm_api_key.as_str());
+    provider.base_url = config.llm_base_url.trim_end_matches('/').to_string();
     let client = provider.connect(rig_reqwest::ReqwestClient::from(rig_http));
     // Именнно chat(wire), а не completion(): у официального OpenAI completion —
     // это Responses API, а нам (и шлюзам) нужен Chat Completions с max_tokens.
-    let model = client.chat(config.openai_model.as_str());
+    let model = client.chat(config.llm_model.as_str());
     Llm { model, config, http: app_http, memory }
 }
 
@@ -224,12 +224,12 @@ impl Llm {
                 .preamble(preamble.clone())
                 .messages(history)
                 .tools(definitions.clone())
-                .temperature(config.openai_temperature)
-                .max_tokens(config.openai_max_tokens);
+                .temperature(config.llm_temperature)
+                .max_tokens(config.llm_max_tokens);
             if last {
                 request = request.tool_choice(ToolChoice::None);
             }
-            if let Some(effort) = &config.openai_reasoning_effort {
+            if let Some(effort) = &config.llm_reasoning_effort {
                 request = request.additional_params(serde_json::json!({ "reasoning_effort": effort }));
             }
 

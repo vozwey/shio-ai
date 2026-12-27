@@ -1,0 +1,8 @@
+target
+.git
+data
+config.toml
+.env
+*.db
+*.db-*
+!tests/fixtures/legacy.db

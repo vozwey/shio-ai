@@ -1,53 +1,46 @@
 #!/usr/bin/env bash
-# Установка ShioAI на сервер: клонирует бота в ~/shio-ai, собирает полностью
-# статичный бинарь (musl), настраивает systemd-сервис `shio` (автозапуск
-# после перезагрузки + перезапуск при падении). Запускать от root.
-# Ставятся только git и (если нет) Rust через rustup — сам бинарь от хоста
-# не зависит вообще: ни Python, ни libc, ни сертификатов.
-set -e
+# Установка и обновление. Нужны podman >= 4.4 (Quadlet) и systemd, запуск от root.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+DIR="$PWD"
 
-REPO_URL="https://github.com/vozwey/shio-ai.git"
-INSTALL_DIR="$HOME/shio-ai"
-SERVICE_NAME="shio"
-SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+[ "$(id -u)" -eq 0 ] || { echo "Запусти от root." >&2; exit 1; }
+command -v podman >/dev/null || { echo "Поставь podman." >&2; exit 1; }
 
-if [ "$(id -u)" -ne 0 ]; then
-  echo "Запусти скрипт от root." >&2
-  exit 1
+if [ ! -f config.toml ]; then
+  cp config.example.toml config.toml
+  chmod 600 config.toml
+  echo "Создан $DIR/config.toml. Заполни его и запусти ./install.sh ещё раз."
+  exit 0
 fi
 
-echo "==> Устанавливаю ShioAI в $INSTALL_DIR"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [ "$SCRIPT_DIR" != "$INSTALL_DIR" ] && [ ! -d "$INSTALL_DIR/.git" ]; then
-  git clone "$REPO_URL" "$INSTALL_DIR"
-fi
-cd "$INSTALL_DIR"
+podman build -t localhost/shio-ai .
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "==> Cargo не найден, ставлю Rust через rustup"
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
-  # shellcheck disable=SC1091
-  . "$HOME/.cargo/env"
+# старый сервис (без контейнера) перекрыл бы новый с тем же именем
+if [ -f /etc/systemd/system/shio.service ]; then
+  systemctl disable --now shio
+  rm /etc/systemd/system/shio.service
 fi
 
-echo "==> Собираю статичный бинарь"
-./build-static.sh
+# перенос старой базы из корня репозитория, существующее не затирается
+mkdir -p data
+for f in *.db *.db-*; do
+  if [ -f "$f" ] && [ ! -e "data/$f" ]; then cp "$f" data/; fi
+done
 
-if [ ! -f .env ]; then
-  cp .env.example .env
-  echo "==> Создал .env из шаблона"
-fi
-
-echo "==> Настраиваю systemd-сервис $SERVICE_NAME"
-cat > "$SERVICE_FILE" <<EOF
+mkdir -p /etc/containers/systemd
+cat > /etc/containers/systemd/shio.container <<EOF
 [Unit]
 Description=ShioAI Telegram bot
-After=network-online.target
 Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=localhost/shio-ai:latest
+Volume=$DIR/config.toml:/etc/shio/config.toml:ro,Z
+Volume=$DIR/data:/data:Z
 
 [Service]
-WorkingDirectory=$INSTALL_DIR
-ExecStart=$INSTALL_DIR/shio-ai
 Restart=always
 RestartSec=5
 
@@ -56,19 +49,5 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-
-if grep -q '^TELEGRAM_BOT_TOKEN=.\+' .env && grep -q '^OPENAI_API_KEY=.\+' .env; then
-  systemctl enable --now "$SERVICE_NAME"
-  echo
-  echo "Готово! Бот запущен и поднимется сам после перезагрузки сервера."
-else
-  systemctl enable "$SERVICE_NAME"
-  echo
-  echo "Готово, но токены в $INSTALL_DIR/.env пока пустые."
-  echo "Впиши TELEGRAM_BOT_TOKEN и OPENAI_API_KEY, затем запусти бота:"
-  echo "    systemctl start $SERVICE_NAME"
-fi
-
-echo
-echo "Логи:        journalctl -u $SERVICE_NAME -f"
-echo "Обновление:  cd $INSTALL_DIR && ./update.sh && systemctl restart $SERVICE_NAME"
+systemctl restart shio
+echo "Запущено. Логи: journalctl -u shio -f"
