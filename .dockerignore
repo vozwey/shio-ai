@@ -1,5 +1,0 @@
-target
-.git
-.env
-*.db
-data

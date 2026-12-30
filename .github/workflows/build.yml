@@ -55,18 +55,17 @@ jobs:
           OUT=$(env -i ./shio-ai 2>&1); CODE=$?
           echo "$OUT"
           test "$CODE" -ne 0 && echo "$OUT" | grep -q TELEGRAM_BOT_TOKEN
-      - name: "Smoke: фейковый токен — Turso создана, get_me 401, выход с ошибкой"
-        env:
-          TELEGRAM_BOT_TOKEN: "123456:fake-token"
-          OPENAI_API_KEY: "test-key"
-          OPENAI_BASE_URL: "https://api.openai.com/v1"
-          MEMORY_DB_PATH: "smoke.db"
-          LOG_LEVEL: "INFO"
+      - name: "Smoke: запуск из другого каталога с соседним .env"
         run: |
-          set +e
-          timeout 180 ./shio-ai > smoke.log 2>&1; CODE=$?
+          DIR=$(mktemp -d)
+          cp shio-ai "$DIR/"
+          sed -e 's/^TELEGRAM_BOT_TOKEN=.*/TELEGRAM_BOT_TOKEN=123456:fake-token/' \
+              -e 's/^OPENAI_API_KEY=.*/OPENAI_API_KEY=test-key/' \
+              -e 's/^MEMORY_DB_PATH=.*/MEMORY_DB_PATH=smoke.db/' .env.example > "$DIR/.env"
+          timeout 10 env -i "$DIR/shio-ai" > smoke.log 2>&1 || true
           cat smoke.log
-          test "$CODE" -ne 0 && test -f smoke.db && grep -q "Загружено пар" smoke.log
+          test -f "$DIR/smoke.db"
+          grep -q "Загружено пар" smoke.log
       - uses: actions/upload-artifact@v4
         with:
           name: shio-ai-static

@@ -113,8 +113,21 @@ impl Config {
     }
 
     pub fn from_env() -> Result<Config, BoxError> {
-        let _ = dotenvy::dotenv();
-        Ok(Config::from_vars(&std::env::vars().collect())?)
+        let env_path = std::env::current_exe()?.with_file_name(".env");
+        let beside_bin = env_path.try_exists()?;
+        if beside_bin {
+            dotenvy::from_path(&env_path).map_err(|_| format!("Не удалось прочитать {}", env_path.display()))?;
+        } else if let Err(e) = dotenvy::dotenv() {
+            if !e.not_found() {
+                return Err("Не удалось прочитать .env".into());
+            }
+        }
+        let mut config = Config::from_vars(&std::env::vars().collect())?;
+        if beside_bin && config.turso_db_path != ":memory:" {
+            config.turso_db_path = env_path.parent().unwrap().join(&config.turso_db_path)
+                .to_string_lossy().into_owned();
+        }
+        Ok(config)
     }
 }
 

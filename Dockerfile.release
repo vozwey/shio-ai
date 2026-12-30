@@ -1,6 +1,0 @@
-# Образ из уже собранного в CI статического бинаря (без компиляции):
-# пустой scratch — ни шелла, ни libc, ни ОС. Бинарь shio-ai лежит в контексте.
-FROM scratch
-COPY shio-ai /shio-ai
-USER 65532:65532
-ENTRYPOINT ["/shio-ai"]

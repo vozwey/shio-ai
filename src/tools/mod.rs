@@ -4,6 +4,7 @@
 //! (аналог ToolGuard в Python): лог, обрезка результата, ошибка — строкой
 //! модели вместо падения.
 
+mod bash;
 pub mod guard;
 pub mod memory;
 pub mod web;
@@ -22,7 +23,8 @@ use memory::{
 use web::{FetchUrl, SearchWeb};
 
 /// Имена тулов в порядке, как в Python (TOOLS): попадают в системный промпт.
-pub const TOOL_NAMES: [&str; 8] = [
+pub const TOOL_NAMES: [&str; 9] = [
+    "bash",
     "search_web",
     "fetch_url",
     "add_memory",
@@ -60,6 +62,7 @@ impl Tools {
 
     pub fn definitions(&self) -> Vec<ToolDefinition> {
         vec![
+            tool_definition(&bash::Bash),
             tool_definition(&SearchWeb { http: self.http.clone() }),
             tool_definition(&FetchUrl { http: self.http.clone() }),
             tool_definition(&AddMemory { deps: self.deps.clone() }),
@@ -99,6 +102,7 @@ impl Tools {
         }
 
         match name {
+            "bash" => run!(bash::Bash, bash::Args),
             "search_web" => run!(SearchWeb { http: self.http.clone() }, web::SearchWebArgs),
             "fetch_url" => run!(FetchUrl { http: self.http.clone() }, web::FetchUrlArgs),
             "add_memory" => run!(AddMemory { deps: self.deps.clone() }, memory::AddMemoryArgs),

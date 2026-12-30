@@ -19,7 +19,7 @@ use crate::storage::{DialogStore, Memory};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Корни: системные + встроенные Mozilla (работает и в scratch без /etc/ssl).
+/// Корни: системные + встроенные Mozilla (работает без /etc/ssl).
 fn root_certs() -> Vec<reqwest::Certificate> {
     let mut certs: Vec<reqwest::Certificate> = Vec::new();
     let native = rustls_native_certs::load_native_certs();
@@ -71,9 +71,8 @@ pub fn build_http_client(user_agent: Option<&str>, timeout: Option<Duration>) ->
 }
 
 /// Отдельный клиент только для веб-тулов (search_web / fetch_url), которыми
-/// управляет модель. Весь его трафик идёт через `proxy` (WEB_PROXY, например
-/// Tor/Privoxy), поэтому сайты видят не IP сервера. Редиректы на внутренние
-/// адреса не выполняются.
+/// управляет модель. Если задан WEB_PROXY, запросы идут через указанный прокси.
+/// Редиректы на внутренние адреса не выполняются.
 pub fn build_web_client(proxy: Option<&str>) -> reqwest::Client {
     let certs = root_certs();
     let make = |with_certs: bool| {
@@ -138,7 +137,6 @@ pub async fn run() -> Result<(), BoxError> {
     let llm_http = build_http_client(config.openai_user_agent.as_deref(), None);
     let app_http = build_http_client(None, Some(Duration::from_secs(120)));
 
-    // Веб-тулы модели ходят в интернет только через WEB_PROXY.
     let web_proxy = std::env::var("WEB_PROXY")
         .ok()
         .map(|s| s.trim().to_string())

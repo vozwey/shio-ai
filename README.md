@@ -2,7 +2,7 @@
 
 Telegram-бот на Rust: **[teloxide](https://github.com/teloxide/teloxide)** (Telegram API) + **[Rig](https://github.com/0xPlaygrounds/rig)** (LLM, OpenAI-совместимый Chat Completions API) + **[Turso](https://github.com/tursodatabase/turso)** (память) — вместо прежнего стека aiogram / Pydantic AI / SQLite на Python.
 
-Бинарь собирается **полностью статическим** (musl + `crt-static`, включая libc): один файл `shio-ai`, ему не нужны ни Python, ни системная libc, ни CA-сертификаты хоста — запускается где угодно, включая пустой scratch-образ.
+Бинарь собирается **полностью статическим** (musl + `crt-static`, включая libc): один файл `shio-ai`, ему не нужны ни Python, ни системная libc, ни CA-сертификаты хоста.
 
 ## Возможности
 
@@ -28,7 +28,27 @@ Telegram-бот на Rust: **[teloxide](https://github.com/teloxide/teloxide)** 
 | `/clear` | Очистить историю и вернуть персону по умолчанию |
 | `/zv` | Выключить или включить замену букв в ответах (`/zv on`, `/zv off`); по умолчанию включена |
 
-## Быстрый старт
+## Быстрый старт (Linux x86_64)
+
+В каталоге с правом записи скачай последний статический релиз одной командой.
+
+```bash
+curl -fL https://github.com/vozwey/shio-ai/releases/latest/download/shio-ai -o shio-ai.new && chmod +x shio-ai.new && mv -fT shio-ai.new shio-ai
+```
+
+Положи рядом с `shio-ai` файл `.env` по [полному шаблону](.env.example) или заполни минимум для OpenAI.
+
+```dotenv
+TELEGRAM_BOT_TOKEN=
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://api.openai.com/v1
+```
+
+Запуск — `./shio-ai`. При запуске из другого каталога бот найдёт соседний `.env` и создаст базу относительно него. Переменные процесса имеют приоритет. Если рядом файла нет, сохраняется поиск `.env` из рабочего каталога.
+
+Инструмент `bash` доступен во всех чатах. Разрешены только точные команды из `ALLOWED` в [bash.rs](src/tools/bash.rs). Бот запускает утилиты напрямую через PATH. Результат видит модель.
+
+## Сборка из исходников
 
 Нужны Rust (cargo) и `musl-tools`, если собираешь на своей машине:
 
@@ -44,16 +64,9 @@ cp .env.example .env   # вписать TELEGRAM_BOT_TOKEN и OPENAI_API_KEY
 
 Если Rust ставить не хочется: в GitHub Actions каждое событие собирает такой же статичный бинарь и кладёт его в артефакт запуска (`shio-ai-static`, плюс `shio-ai.sha256`).
 
-Docker — образ собирается из `rust:alpine`, рантайм — пустой `scratch`:
-
-```bash
-docker build -t shio-ai .
-docker run -d --restart unless-stopped --env-file .env -v "$PWD/data:/data" -w /data shio-ai
-```
-
 ## Установка на сервер
 
-Скрипт `install.sh` делает всё сам: клонирует бота в `~/shio-ai`, при необходимости ставит Rust через rustup, собирает статичный бинарь, настраивает systemd-сервис `shio` (автозапуск после перезагрузки + перезапуск при падении) и запускает бота. Запускать от root.
+Скрипт `install.sh` делает всё сам: клонирует бота в `~/shio-ai`, скачивает статичный бинарь из GitHub Releases, настраивает systemd-сервис `shio` (автозапуск после перезагрузки + перезапуск при падении) и запускает бота. Запускать от root.
 
 Одна команда — скачивает `install.sh` и сразу его запускает:
 
@@ -91,7 +104,7 @@ cd ~/shio-ai && ./update.sh && systemctl restart shio
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | *(обязательно)* | Токен от [@BotFather](https://t.me/BotFather) |
 | `OPENAI_API_KEY` | *(обязательно)* | API-ключ |
-| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Базовый URL API (можно любой OpenAI-совместимый сервис) |
+| `OPENAI_BASE_URL` | *(обязательно)* | Базовый URL API (можно любой OpenAI-совместимый сервис) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Имя модели |
 | `OPENAI_TEMPERATURE` | `0.7` | Температура генерации |
 | `OPENAI_MAX_TOKENS` | `1500` | Лимит токенов ответа **через API** |
@@ -131,7 +144,7 @@ cd ~/shio-ai && ./update.sh && systemctl restart shio
 Пара мест, где teloxide пока не дотягивает до aiogram, поэтому сделан минимально свой код:
 
 - **Guest Mode.** teloxide 0.17 не знает апдейты `guest_message` и метод `answerGuestQuery`. Поэтому поллинг не штатный, а `GuestAwareListener` в `src/bot.rs`: он ходит в `getUpdates` (`allowed_updates=["message","guest_message"]`), guest-сообщения обрабатывает сам, остальные отдаёт в Dispatcher как обычные Update. Ответ guest'у уходит прямым POST `answerGuestQuery`.
-- **TLS.** Чтобы бинарь остался статическим, `native-tls`/OpenSSL не используется вообще: один reqwest-клиент на rustls с **ring** (без aws-lc-rs, которому нужен cmake) и провайдером крипты, установленным вручную. Корни — системные плюс встроенные Mozilla (`webpki-root-certs`), поэтому HTTPS работает и в scratch-образе. Этот клиент передаётся и в teloxide (`Bot::with_client`), и в Rig (`rig_reqwest::ReqwestClient::from`), и в веб-тулы.
+- **TLS.** Чтобы бинарь остался статическим, `native-tls`/OpenSSL не используется вообще: один reqwest-клиент на rustls с **ring** (без aws-lc-rs, которому нужен cmake) и провайдером крипты, установленным вручную. Корни — системные плюс встроенные Mozilla (`webpki-root-certs`), поэтому HTTPS работает без системных CA-сертификатов. Этот клиент передаётся и в teloxide (`Bot::with_client`), и в Rig (`rig_reqwest::ReqwestClient::from`), и в веб-тулы.
 
 Нюансы совместимости с прежним поведением:
 

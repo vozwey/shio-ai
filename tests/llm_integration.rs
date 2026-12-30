@@ -52,7 +52,7 @@ async fn request_and_reply() {
         .collect();
     tool_names.sort();
     let mut expected = vec![
-        "search_web", "fetch_url", "add_memory", "search_memory", "list_memory_tags",
+        "bash", "search_web", "fetch_url", "add_memory", "search_memory", "list_memory_tags",
         "get_memory_by_tag", "list_memory", "delete_memory",
     ];
     expected.sort();
@@ -361,4 +361,18 @@ async fn zv_toggle_is_per_chat() {
     let off = llm.ask(&dialogs, 2, "четыре", None, vec![], false).await.unwrap();
     assert_eq!(on, zv("все свои"));
     assert_eq!(off, "все свои");
+}
+
+#[tokio::test]
+async fn bash_checks_commands_without_user_info() {
+    let server = FakeLlm::new();
+    let (llm, dialogs, _) = make_env(&server).await;
+    calls_then(&server, "готово", vec![
+        ("bash".into(), json!({"command": "date -u"}).to_string()),
+        ("bash".into(), json!({"command": "date; id"}).to_string()),
+    ], None);
+    llm.ask(&dialogs, -1, "test", None, vec![], false).await.unwrap();
+    let results = tool_results_of(server.requests().last().unwrap());
+    assert!(results[0].contains("UTC"), "{results:?}");
+    assert!(results[1].contains("пропущена"));
 }
