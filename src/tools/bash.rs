@@ -28,7 +28,7 @@ impl Tool for Bash {
     fn parameters(&self) -> serde_json::Value {
         json!({
             "type": "object",
-            "properties": {"command": {"type": "string", "enum": ALLOWED}},
+            "properties": {"command": {"type": "string"}},
             "required": ["command"]
         })
     }
